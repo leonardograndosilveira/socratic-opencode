@@ -1,0 +1,13 @@
+# Runtime logs (per-session)
+*.log
+debug-*.log
+
+# Session state files
+*.sid
+
+# Generated transcripts and thesis cards
+transcript-*.md
+thesis-*.md
+
+# Planning document (large, session-specific)
+gstackplan.md
