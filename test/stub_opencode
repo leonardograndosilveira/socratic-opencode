@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# stub_opencode — replaces the real opencode binary during tests.
+# Parses the same flags as `opencode run` and emits canned JSON based on --agent.
+# ENV overrides let individual tests exercise error paths.
+
+set -uo pipefail
+
+agent=""
+
+# Parse flags; only --agent drives behavior — all others are accepted and discarded.
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    run)                shift ;;           # subcommand — ignore
+    --agent)            agent="$2";  shift 2 ;;
+    --session|-m|--format) shift 2 ;;     # accepted, not used by stub
+    --dangerously-skip-permissions) shift ;;
+    --)                 shift; break ;;
+    -*)                 shift ;;           # unknown flag — skip
+    *)                  shift ;;          # positional prompt — not used by stub
+  esac
+done
+
+# STUB_STDERR=1 — write to stderr and exit 1 (simulates API failure).
+if [[ "${STUB_STDERR:-0}" == "1" ]]; then
+  echo "connection error" >&2
+  exit 1
+fi
+
+# Per-agent canned responses, with per-test ENV overrides.
+case "$agent" in
+  socrates)
+    if [[ "${STUB_SOCRATES_EMPTY:-0}" == "1" ]]; then
+      printf '{"type":"text","part":{"text":""},"sessionID":"test-session-socrates"}\n'
+    else
+      printf '{"type":"text","part":{"text":"Does your definition of justice apply even when it produces unequal outcomes?"},"sessionID":"test-session-socrates"}\n'
+    fi
+    ;;
+
+  student)
+    if [[ "${STUB_STUDENT_EMPTY:-0}" == "1" ]]; then
+      printf '{"type":"text","part":{"text":""},"sessionID":"test-session-student"}\n'
+    else
+      printf '{"type":"text","part":{"text":"I believe justice means giving each person what they deserve."},"sessionID":"test-session-student"}\n'
+    fi
+    ;;
+
+  skeptic)
+    printf '{"type":"text","part":{"text":"I would need to see how we operationalize '\''deserve'\'' before accepting that claim."},"sessionID":"test-session-skeptic"}\n'
+    ;;
+
+  moderator)
+    if [[ "${STUB_MODERATOR_GARBAGE:-0}" == "1" ]]; then
+      # No valid name on first line — driver must fall back to round-robin.
+      printf '{"type":"text","part":{"text":"I cannot decide right now"},"sessionID":"test-mod"}\n'
+    elif [[ "${STUB_MODERATOR_BOTH_NAMES:-0}" == "1" ]]; then
+      # First line is a valid name; explanation mentions both — first-line must win.
+      printf '{"type":"text","part":{"text":"Theaetetus\\nSome text about Skeptic too — Theaetetus has not addressed the operationalization challenge."},"sessionID":"test-session-moderator"}\n'
+    else
+      # Default: valid two-line response per the moderator agent spec.
+      printf '{"type":"text","part":{"text":"Theaetetus\\nTheaetetus has claimed desert is foundational but has not addressed the operationalization challenge."},"sessionID":"test-session-moderator"}\n'
+    fi
+    ;;
+
+  synthesizer)
+    printf '{"type":"text","part":{"text":"**Current best answer**\\nJustice may not be reducible to desert without a prior account of what counts as deserving.\\n\\n**Strongest objection**\\nDesert claims resist operationalization.\\n\\n**What changed**\\nInitial confidence in desert-as-justice eroded under empirical pressure.\\n\\n**Unresolved tensions**\\nWhether justice requires desert or merely procedural fairness.\\n\\n**Next experiment**\\nObserve one real dispute this week and note whether participants appeal to desert or procedure."},"sessionID":"test-session-synth"}\n'
+    ;;
+
+  *)
+    # Unknown agent — return generic text so driver does not crash.
+    printf '{"type":"text","part":{"text":"stub response for unknown agent: %s"},"sessionID":"test-session-unknown"}\n' "$agent"
+    ;;
+esac
